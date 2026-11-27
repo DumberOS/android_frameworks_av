@@ -21,7 +21,17 @@
 #include <media/stagefright/foundation/AHandler.h>
 #include <media/stagefright/foundation/AMessage.h>
 
+#include <stdlib.h>
+#include <string.h>
+
 namespace android {
+
+static bool hasLegacyMtkVtServiceLayout() {
+    // The Android 13 MTK binary subclasses AHandler, before delivery tracking
+    // fields were appended to the class. Accessing them corrupts its subclass.
+    static const bool legacy = strcmp(getprogname(), "vtservice") == 0;
+    return legacy;
+}
 
 void AHandler::deliverMessage(const sp<AMessage> &msg) {
     setDeliveryStatus(true, msg->what(), ALooper::GetNowUs());
@@ -41,6 +51,9 @@ void AHandler::deliverMessage(const sp<AMessage> &msg) {
 }
 
 void AHandler::setDeliveryStatus(bool delivering, uint32_t what, int64_t startUs) {
+    if (hasLegacyMtkVtServiceLayout()) {
+        return;
+    }
     AutoMutex autoLock(mLock);
     mDeliveringMessage = delivering;
     mCurrentMessageWhat = what;
@@ -48,6 +61,12 @@ void AHandler::setDeliveryStatus(bool delivering, uint32_t what, int64_t startUs
 }
 
 void AHandler::getDeliveryStatus(bool& delivering, uint32_t& what, int64_t& durationUs) {
+    if (hasLegacyMtkVtServiceLayout()) {
+        delivering = false;
+        what = 0;
+        durationUs = 0;
+        return;
+    }
     AutoMutex autoLock(mLock);
     delivering = mDeliveringMessage;
     what = mCurrentMessageWhat;
